@@ -1,0 +1,1102 @@
+<!doctype html>
+<html lang="id" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pantau Trafik — Dasbor OLED</title>
+  <meta name="description" content="Dasbor pemantauan trafik web & API, tabel log request, manajemen aturan IP, impor CSV/JSON, dan ekspor PDF dalam satu file HTML mandiri." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* ======================================================================
+       1. PURE OLED (#000000) TANPA EFEK DOFF + 10% BIRU TAJAM (#0a84ff)
+       ====================================================================== */
+    :root,
+    :root[data-theme="dark"] {
+      --bg: #000000;
+      --surface: #000000;
+      --surface-subtle: #060609;
+      --text: #ffffff;
+      --ink-soft: #e4e4e7;
+      --muted: #8e8e98;
+      --line: #23232a;
+      --fill: #0d0d12;
+      --accent: #0a84ff;
+      --accent-bright: #3b9cff;
+      --accent-soft: rgba(10, 132, 255, 0.16);
+      --heat-0: #0b0b10;
+      --heat-1: #001d3d;
+      --heat-2: #003b7a;
+      --heat-3: #0062cc;
+      --heat-4: #0a84ff;
+      --hatch: rgba(255, 255, 255, 0.18);
+      color-scheme: dark;
+    }
+
+    :root[data-theme="light"] {
+      --bg: #ffffff;
+      --surface: #ffffff;
+      --surface-subtle: #f4f4f6;
+      --text: #000000;
+      --ink-soft: #27272a;
+      --muted: #63636a;
+      --line: #d4d4d8;
+      --fill: #f0f0f3;
+      --accent: #0071e3;
+      --accent-bright: #0071e3;
+      --accent-soft: rgba(0, 113, 227, 0.1);
+      --heat-0: #f0f0f3;
+      --heat-1: #cce4fc;
+      --heat-2: #80bfff;
+      --heat-3: #2b8eff;
+      --heat-4: #0071e3;
+      --hatch: rgba(0, 0, 0, 0.16);
+      color-scheme: light;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 400 15px/1.5 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    h1 { font-size: 32px; line-height: 1.15; font-weight: 700; letter-spacing: -0.025em; margin: 0; }
+    h2 { font-size: 16.5px; line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+    p { margin: 0; }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
+    .tabnum { font-variant-numeric: tabular-nums; }
+    .muted { color: var(--muted); }
+    .accent { color: var(--accent); }
+    .hidden { display: none !important; }
+
+    /* Layout Shell */
+    .shell { min-height: 100vh; display: block; }
+    .sidebar {
+      display: none;
+      background: var(--bg);
+      border-right: 1px solid var(--line);
+      padding: 24px 14px;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .main {
+      max-width: 1260px;
+      margin: 0 auto;
+      padding: 24px 16px 96px;
+    }
+    @media (min-width: 1024px) {
+      .shell { display: grid; grid-template-columns: 240px minmax(0, 1fr); }
+      .sidebar { display: flex; position: sticky; top: 0; height: 100vh; }
+      .main { width: 100%; padding: 36px 32px 48px; }
+      .tabbar { display: none !important; }
+      .mobile-only { display: none !important; }
+    }
+
+    /* Brand & Nav */
+    .brand { display: flex; align-items: center; gap: 10px; padding: 0 10px; margin-bottom: 28px; }
+    .brand-icon {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: var(--accent); color: #fff;
+      display: grid; place-items: center; flex: none;
+    }
+    .brand-name { font-size: 16px; font-weight: 700; letter-spacing: -0.02em; }
+    .brand-sub { font-size: 12px; color: var(--muted); }
+    .nav { display: flex; flex-direction: column; gap: 4px; }
+    .nav-btn {
+      display: flex; align-items: center; gap: 10px; width: 100%;
+      padding: 9px 12px; border: 0; border-radius: 10px;
+      background: transparent; color: var(--text); text-align: left;
+      font-size: 14.5px; font-weight: 500;
+    }
+    .nav-btn:hover { background: var(--surface-subtle); }
+    .nav-btn[aria-current="page"] {
+      background: var(--accent-soft);
+      color: var(--accent-bright);
+      font-weight: 700;
+    }
+    .nav-badge { margin-left: auto; font-size: 12px; font-weight: 700; color: var(--accent); }
+
+    /* Mobile Tabbar OLED solid */
+    .tabbar {
+      position: fixed; inset: auto 0 0 0; z-index: 40;
+      display: flex; align-items: center; justify-content: space-around;
+      background: var(--bg); border-top: 1px solid var(--line);
+      padding: 8px 8px max(8px, env(safe-area-inset-bottom));
+    }
+    .tab-btn {
+      flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px;
+      border: 0; background: transparent; color: var(--muted);
+      font-size: 11.5px; font-weight: 500; padding: 4px 8px;
+    }
+    .tab-btn[aria-current="page"] { color: var(--accent); font-weight: 700; }
+
+    /* Header & Toolbar */
+    .page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 24px; }
+    .page-head.centered { max-width: 640px; margin-left: auto; margin-right: auto; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    /* Cards OLED tajam */
+    .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+    .card-flush { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+    .group-list { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding-left: 16px; }
+    .row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      min-height: 50px; padding: 8px 16px 8px 0;
+    }
+    .row + .row { border-top: 1px solid var(--line); }
+    .row input:not([type="checkbox"]), .row select {
+      flex: 1; min-width: 0; border: 0; background: transparent;
+      text-align: right; color: var(--muted); outline: none;
+    }
+    .row input:not([type="checkbox"]):focus, .row select:focus { color: var(--text); }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      min-height: 36px; padding: 0 14px; border: 0; border-radius: 10px;
+      background: var(--accent); color: #fff; font-weight: 600; font-size: 13.5px;
+      white-space: nowrap;
+    }
+    .btn:hover { opacity: 0.9; }
+    .btn-lg { min-height: 48px; border-radius: 14px; font-size: 15px; width: 100%; }
+    .btn-sec {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px;
+      background: var(--surface); color: var(--text); font-weight: 600; font-size: 13.5px;
+      white-space: nowrap;
+    }
+    .btn-sec:hover { border-color: var(--muted); background: var(--surface-subtle); }
+    .btn-plain {
+      width: 100%; min-height: 48px; border: 0; border-radius: 14px;
+      background: transparent; color: var(--text); font-weight: 600; font-size: 14.5px;
+    }
+    .btn-plain:hover { background: var(--surface-subtle); }
+    .link-btn {
+      border: 0; background: transparent; padding: 0; color: var(--accent);
+      font-weight: 600; font-size: 13px; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .link-btn:hover { opacity: 0.75; }
+
+    /* Segmented Control */
+    .seg {
+      display: inline-flex; background: var(--bg); border: 1px solid var(--line);
+      border-radius: 10px; padding: 3px; gap: 2px;
+    }
+    .seg.full { display: flex; width: 100%; }
+    .seg-btn {
+      flex: 1; border: 0; border-radius: 7px; padding: 6px 12px; min-height: 30px;
+      background: transparent; color: var(--muted); font-size: 13px; font-weight: 500;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      white-space: nowrap;
+    }
+    .seg-btn[aria-selected="true"] { background: var(--accent); color: #fff; font-weight: 700; }
+
+    /* Filter Chip */
+    .chip {
+      border: 1px solid var(--line); border-radius: 10px; padding: 7px 13px;
+      background: var(--surface); color: var(--text); font-size: 13px; font-weight: 600;
+    }
+    .chip[aria-pressed="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
+
+    /* Input */
+    .input {
+      width: 100%; height: 38px; padding: 0 12px; border: 1px solid var(--line);
+      border-radius: 10px; background: var(--bg); color: var(--text); font-size: 14px;
+    }
+    .input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+    textarea.input { height: auto; padding: 10px 12px; resize: vertical; }
+
+    /* Switch OLED */
+    .switch {
+      appearance: none; -webkit-appearance: none; position: relative;
+      width: 48px; height: 28px; border-radius: 28px;
+      background: var(--fill); border: 1px solid var(--line); flex: none;
+    }
+    .switch::after {
+      content: ''; position: absolute; top: 2px; left: 2px;
+      width: 22px; height: 22px; border-radius: 50%;
+      background: var(--text); transition: transform 0.18s ease;
+    }
+    .switch:checked { background: var(--accent); border-color: var(--accent); }
+    .switch:checked::after { transform: translateX(20px); background: #fff; }
+
+    /* Bento Grid */
+    .grid-12 { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; }
+    .col-12 { grid-column: span 12; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    @media (min-width: 1024px) {
+      .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+      .lg-4 { grid-column: span 4; }
+      .lg-5 { grid-column: span 5; }
+      .lg-7 { grid-column: span 7; }
+      .lg-8 { grid-column: span 8; }
+    }
+    .kpi-val { font-size: 26px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.15; }
+    .kpi-foot {
+      margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line);
+      display: flex; align-items: center; justify-content: space-between;
+      color: var(--accent); font-size: 12.5px; font-weight: 600; background: transparent;
+      border-left: 0; border-right: 0; border-bottom: 0; width: 100%;
+    }
+
+    /* Charts */
+    .readout {
+      display: flex; align-items: center; justify-content: space-between;
+      height: 34px; padding: 0 12px; margin-bottom: 10px;
+      border: 1px solid var(--line); border-radius: 8px;
+      background: var(--surface-subtle); font-size: 12.5px;
+    }
+    .bar-plot { position: relative; height: 220px; }
+    .bar-grid { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; }
+    .bar-grid-row { display: flex; align-items: center; }
+    .bar-grid-lbl { width: 38px; text-align: right; font-size: 11px; color: var(--muted); }
+    .bar-grid-line { flex: 1; margin-left: 8px; border-top: 1px solid var(--line); }
+    .bars { position: absolute; inset: 0 0 0 46px; display: grid; grid-template-columns: repeat(12, 1fr); }
+    .bar-btn { border: 0; background: transparent; padding: 0; display: flex; align-items: flex-end; justify-content: center; height: 100%; }
+    .bar-track { width: min(26px, 68%); height: 100%; position: relative; overflow: hidden; border-radius: 6px; }
+    .bar-fill {
+      position: absolute; inset: 0; border-radius: 6px;
+      background: repeating-linear-gradient(-45deg, var(--hatch) 0 2px, transparent 2px 7px);
+      transition: transform 0.25s ease;
+    }
+    .bar-btn.active .bar-fill { background: var(--accent); }
+    .bar-floor { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--line); }
+    .bar-btn.active .bar-floor { background: var(--accent); }
+    .bar-labels { display: grid; grid-template-columns: repeat(12, 1fr); padding-left: 46px; margin-top: 8px; font-size: 11.5px; text-align: center; color: var(--muted); }
+    .bar-labels span.active { color: var(--accent); font-weight: 700; }
+
+    .heat { display: grid; grid-template-columns: 88px repeat(7, minmax(0, 1fr)); gap: 6px; align-items: center; }
+    .heat-cell { height: 34px; border-radius: 6px; border: 1px solid var(--line); padding: 0; }
+    .heat-cell.selected { border-color: var(--accent); }
+    @media (max-width: 640px) {
+      .heat { grid-template-columns: 44px repeat(7, minmax(0, 1fr)); gap: 4px; }
+      .heat-cell { height: 26px; }
+    }
+
+    .donut-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 152px; gap: 16px; align-items: center; }
+    @media (max-width: 520px) { .donut-wrap { grid-template-columns: 1fr; } }
+
+    /* Table */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th, td { padding: 12px 14px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+    th { font-size: 12px; color: var(--muted); background: var(--surface-subtle); font-weight: 600; }
+    tr:last-child td { border-bottom: 0; }
+    tbody tr.clickable { cursor: pointer; }
+    tbody tr.clickable:hover { background: var(--surface-subtle); }
+    .right { text-align: right; }
+    .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+    .dot-solid { background: var(--text); }
+    .dot-ring { border: 1.5px solid var(--text); }
+    .dot-muted { background: var(--muted); }
+
+    .empty { padding: 44px 24px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+
+    /* Drawer / Sheet */
+    .sheet-backdrop {
+      position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.82);
+      display: flex; justify-content: flex-end;
+    }
+    .sheet {
+      width: 100%; max-width: 460px; height: 100%;
+      background: var(--bg); border-left: 1px solid var(--line);
+      display: flex; flex-direction: column;
+    }
+    .sheet-head {
+      padding: 16px 20px; border-bottom: 1px solid var(--line);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .sheet-body { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 18px; }
+    .sheet-foot {
+      padding: 14px 20px; border-top: 1px solid var(--line);
+      display: flex; justify-content: flex-end; gap: 8px;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 80;
+      background: var(--text); color: var(--bg); padding: 10px 16px;
+      border-radius: 12px; font-size: 13.5px; font-weight: 600;
+    }
+    @media (max-width: 1023px) { .toast { bottom: 84px; } }
+
+    .print-only { display: none; }
+
+    /* ======================================================================
+       2. EKSPOR PDF (@media print)
+       ====================================================================== */
+    @media print {
+      :root, :root[data-theme="dark"], :root[data-theme="light"] {
+        --bg: #ffffff; --surface: #ffffff; --surface-subtle: #f4f4f6;
+        --text: #000000; --muted: #52525b; --line: #d4d4d8; --fill: #f0f0f3;
+        --accent: #0071e3; --heat-0: #f0f0f3; --heat-1: #cce4fc;
+        --heat-2: #80bfff; --heat-3: #2b8eff; --heat-4: #0071e3;
+        --hatch: rgba(0, 0, 0, 0.22);
+        color-scheme: light;
+      }
+      body { background: #fff !important; color: #000 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .no-print { display: none !important; }
+      .print-only { display: block !important; }
+      .shell { display: block !important; }
+      .main { max-width: 100% !important; padding: 0 !important; }
+      .card, .card-flush { break-inside: avoid; page-break-inside: avoid; }
+      table { font-size: 11px !important; }
+      th, td { padding: 6px 8px !important; }
+      @page { size: A4 landscape; margin: 12mm; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <!-- Sidebar Desktop -->
+    <aside class="sidebar no-print">
+      <div>
+        <div class="brand">
+          <div class="brand-icon" aria-hidden="true">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          </div>
+          <div style="min-width:0">
+            <div class="brand-name" id="brand-name">Pantau Trafik</div>
+            <div class="brand-sub" id="brand-domain">Belum ada domain</div>
+          </div>
+        </div>
+        <nav class="nav" aria-label="Navigasi utama">
+          <button type="button" class="nav-btn" data-nav="overview" aria-current="page">Ringkasan</button>
+          <button type="button" class="nav-btn" data-nav="logs">Log Trafik</button>
+          <button type="button" class="nav-btn" data-nav="ips">Daftar IP <span class="nav-badge" id="nav-blocked-badge"></span></button>
+          <button type="button" class="nav-btn" data-nav="settings">Pengaturan</button>
+        </nav>
+      </div>
+      <div class="nav">
+        <button type="button" class="nav-btn" id="btn-theme-toggle">Mode terang</button>
+      </div>
+    </aside>
+
+    <!-- Konten Utama -->
+    <main class="main">
+      <div class="print-only" id="print-header" style="margin-bottom:18px;padding-bottom:10px;border-bottom:1px solid #d4d4d8"></div>
+      <header class="page-head no-print" id="page-header">
+        <div style="display:flex;align-items:baseline;gap:14px">
+          <h1 id="page-title">Ringkasan</h1>
+          <span class="muted tabnum" id="page-sub" style="font-size:14px"></span>
+        </div>
+        <button type="button" class="btn-sec mobile-only" id="btn-theme-mobile">Tema</button>
+      </header>
+      <div id="app"></div>
+    </main>
+  </div>
+
+  <!-- Tab bar Mobile -->
+  <nav class="tabbar no-print" aria-label="Navigasi bawah">
+    <button type="button" class="tab-btn" data-nav="overview" aria-current="page">Ringkasan</button>
+    <button type="button" class="tab-btn" data-nav="logs">Log</button>
+    <button type="button" class="tab-btn" data-nav="ips">IP</button>
+    <button type="button" class="tab-btn" data-nav="settings">Aturan</button>
+  </nav>
+
+  <div id="sheet-root"></div>
+  <div id="toast-root" class="no-print"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var STORE_KEY = 'pantau-trafik-standalone-v1';
+      var MONTHS = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+      var DAYS = ['Sen','Sel','Rab','Kam','Jum','Sab','Min'];
+      var DAYPARTS = ['00:00 – 08:00','08:00 – 12:00','12:00 – 16:00','16:00 – 24:00'];
+      var YEAR = new Date().getFullYear();
+
+      // Nol data dummy — mulai bersih dan siap menerima data asli via Impor CSV/JSON atau input manual.
+      var DEFAULT_STATE = {
+        view: 'overview',
+        scope: 'all',
+        settings: {
+          siteName: 'Pantau Trafik',
+          domain: '',
+          timezone: 'Asia/Jakarta',
+          theme: 'dark',
+          autoBlockThreshold: 150,
+          errorAlertPercent: 5
+        },
+        logs: [],
+        ips: [],
+        logFilter: { bucket: 'all', channel: 'all', query: '', sortBy: 'time', sortDir: 'desc' },
+        ipFilter: { status: 'all', kind: 'all', query: '', sortBy: 'requests', sortDir: 'desc' },
+        selectedMonth: new Date().getMonth(),
+        settingsTab: 'umum'
+      };
+
+      function loadState() {
+        try {
+          var raw = localStorage.getItem(STORE_KEY);
+          if (!raw) return JSON.parse(JSON.stringify(DEFAULT_STATE));
+          var parsed = JSON.parse(raw);
+          return Object.assign(JSON.parse(JSON.stringify(DEFAULT_STATE)), parsed, {
+            settings: Object.assign({}, DEFAULT_STATE.settings, parsed.settings || {})
+          });
+        } catch (e) {
+          return JSON.parse(JSON.stringify(DEFAULT_STATE));
+        }
+      }
+
+      var state = loadState();
+      var toastTimer = null;
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORE_KEY, JSON.stringify({
+            settings: state.settings,
+            logs: state.logs,
+            ips: state.ips
+          }));
+        } catch (e) {}
+      }
+
+      function esc(v) {
+        return String(v == null ? '' : v)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function fmtNum(n) { return Math.round(n || 0).toLocaleString('id-ID'); }
+      function fmtPct(r) { return ((r || 0) * 100).toFixed(1).replace('.', ',') + '%'; }
+      function fmtBytes(b) {
+        b = Number(b) || 0;
+        if (b < 1024) return Math.round(b) + ' B';
+        if (b < 1048576) return (b / 1024).toFixed(1).replace('.', ',') + ' KB';
+        return (b / 1048576).toFixed(2).replace('.', ',') + ' MB';
+      }
+      function fmtClock(iso) {
+        var d = new Date(iso);
+        if (isNaN(d.getTime())) return String(iso);
+        try {
+          return new Intl.DateTimeFormat('id-ID', {
+            timeZone: state.settings.timezone || 'Asia/Jakarta',
+            hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+          }).format(d);
+        } catch (e) { return d.toTimeString().slice(0, 8); }
+      }
+      function isValidIpv4(ip) {
+        var p = String(ip || '').trim().split('.');
+        if (p.length !== 4) return false;
+        return p.every(function (x) {
+          if (!/^\d{1,3}$/.test(x)) return false;
+          if (x.length > 1 && x[0] === '0') return false;
+          var n = Number(x);
+          return n >= 0 && n <= 255;
+        });
+      }
+      function bucketOf(code) {
+        if (code >= 500) return '5xx';
+        if (code >= 400) return '4xx';
+        if (code >= 300) return '3xx';
+        return '2xx';
+      }
+      function statusHtml(code) {
+        var b = bucketOf(code);
+        if (b === '5xx') return '<span class="mono" style="font-weight:700"><span class="dot dot-solid"></span>' + esc(code) + '</span>';
+        if (b === '4xx') return '<span class="mono" style="font-weight:600"><span class="dot dot-ring"></span>' + esc(code) + '</span>';
+        return '<span class="mono muted">' + esc(code) + '</span>';
+      }
+      function ipStatusHtml(st) {
+        if (st === 'diblokir') return '<span style="font-weight:700"><span class="dot dot-solid"></span>Diblokir</span>';
+        if (st === 'mencurigakan') return '<span style="font-weight:600"><span class="dot dot-ring"></span>Mencurigakan</span>';
+        return '<span class="muted"><span class="dot dot-muted"></span>Aktif</span>';
+      }
+      function showToast(msg) {
+        var root = document.getElementById('toast-root');
+        root.innerHTML = '<div class="toast" role="status">' + esc(msg) + '</div>';
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { root.innerHTML = ''; }, 2400);
+      }
+      function downloadCsv(filename, headers, rows) {
+        var escapeCell = function (v) {
+          var s = String(v == null ? '' : v);
+          return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+        };
+        var csv = [headers.map(escapeCell).join(',')].concat(rows.map(function (r) { return r.map(escapeCell).join(','); })).join('\n');
+        var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url; a.download = filename;
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        showToast('Diekspor: ' + filename);
+      }
+      function exportPdf() {
+        showToast('Membuka cetak / Simpan sebagai PDF...');
+        setTimeout(function () { window.print(); }, 120);
+      }
+      function parseCsvLine(line) {
+        var out = [], cur = '', q = false;
+        for (var i = 0; i < line.length; i++) {
+          var c = line[i];
+          if (c === '"') { if (q && line[i + 1] === '"') { cur += '"'; i++; } else q = !q; }
+          else if (c === ',' && !q) { out.push(cur.trim()); cur = ''; }
+          else cur += c;
+        }
+        out.push(cur.trim());
+        return out;
+      }
+      function parseImport(raw) {
+        var t = String(raw || '').trim();
+        if (!t) return { error: 'Teks impor masih kosong.' };
+        if (t[0] === '[' || t[0] === '{') {
+          try {
+            var p = JSON.parse(t);
+            var logs = [], ips = [];
+            var arr = Array.isArray(p) ? p : (p.logs || []).concat(p.ips || []);
+            arr.forEach(function (o, i) {
+              if (!o || typeof o !== 'object') return;
+              if ('path' in o || 'status' in o) {
+                logs.push({
+                  id: String(o.id || ('LOG-' + Date.now().toString().slice(-4) + '-' + i)),
+                  timestamp: o.timestamp || new Date().toISOString(),
+                  method: String(o.method || 'GET').toUpperCase(),
+                  path: String(o.path || '/'),
+                  ip: String(o.ip || '0.0.0.0'),
+                  city: String(o.city || '-'),
+                  country: String(o.country || '-'),
+                  channel: o.channel === 'api' ? 'api' : 'web',
+                  status: Number(o.status) || 200,
+                  latencyMs: Math.max(0, Number(o.latencyMs) || 0),
+                  bytes: Math.max(0, Number(o.bytes) || 0),
+                  note: String(o.note || '')
+                });
+              } else if ('ip' in o) {
+                ips.push({
+                  ip: String(o.ip),
+                  city: String(o.city || '-'),
+                  country: String(o.country || '-'),
+                  isp: String(o.isp || '-'),
+                  kind: o.kind === 'Bot' || o.kind === 'Crawler' ? o.kind : 'Pengguna',
+                  totalRequests: Math.max(0, Number(o.totalRequests) || 0),
+                  errorRate: Math.max(0, Math.min(1, Number(o.errorRate) || 0)),
+                  status: o.status === 'diblokir' || o.status === 'mencurigakan' ? o.status : 'aktif',
+                  note: String(o.note || '')
+                });
+              }
+            });
+            return { logs: logs, ips: ips };
+          } catch (e) { return { error: 'JSON tidak valid.' }; }
+        }
+        var lines = t.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(function (l) { return l && l[0] !== '#'; });
+        if (lines.length < 2) return { error: 'CSV butuh baris header dan minimal 1 baris data.' };
+        var h = parseCsvLine(lines[0]).map(function (x) { return x.toLowerCase(); });
+        var get = function (row, k) { var i = h.indexOf(k); return i >= 0 ? (row[i] || '') : ''; };
+        if (h.indexOf('path') >= 0 || h.indexOf('method') >= 0 || h.indexOf('latencyms') >= 0 || h.indexOf('latency') >= 0) {
+          var lOut = [];
+          for (var i = 1; i < lines.length; i++) {
+            var r = parseCsvLine(lines[i]);
+            lOut.push({
+              id: get(r, 'id') || ('LOG-' + Date.now().toString().slice(-4) + '-' + i),
+              timestamp: get(r, 'timestamp') || new Date().toISOString(),
+              method: (get(r, 'method') || 'GET').toUpperCase(),
+              path: get(r, 'path') || '/',
+              ip: get(r, 'ip') || '0.0.0.0',
+              city: get(r, 'city') || '-',
+              country: get(r, 'country') || '-',
+              channel: get(r, 'channel').toLowerCase() === 'api' ? 'api' : 'web',
+              status: Number(get(r, 'status')) || 200,
+              latencyMs: Math.max(0, Number(get(r, 'latencyms') || get(r, 'latency')) || 0),
+              bytes: Math.max(0, Number(get(r, 'bytes')) || 0),
+              note: get(r, 'note') || ''
+            });
+          }
+          return { logs: lOut, ips: [] };
+        }
+        if (h.indexOf('ip') >= 0) {
+          var iOut = [];
+          for (var j = 1; j < lines.length; j++) {
+            var row = parseCsvLine(lines[j]);
+            var addr = get(row, 'ip');
+            if (!addr) continue;
+            var st = get(row, 'status').toLowerCase();
+            iOut.push({
+              ip: addr,
+              city: get(row, 'city') || '-',
+              country: get(row, 'country') || '-',
+              isp: get(row, 'isp') || '-',
+              kind: get(row, 'kind') === 'Bot' || get(row, 'kind') === 'Crawler' ? get(row, 'kind') : 'Pengguna',
+              totalRequests: Math.max(0, Number(get(row, 'totalrequests')) || 0),
+              errorRate: Math.max(0, Math.min(1, Number(get(row, 'errorrate')) || 0)),
+              status: st === 'diblokir' || st === 'mencurigakan' ? st : 'aktif',
+              note: get(row, 'note') || ''
+            });
+          }
+          return { logs: [], ips: iOut };
+        }
+        return { error: 'Header CSV tidak dikenali.' };
+      }
+
+      function applyTheme() {
+        var eff = state.settings.theme === 'system'
+          ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+          : state.settings.theme;
+        document.documentElement.setAttribute('data-theme', eff);
+        var label = eff === 'light' ? 'Mode OLED' : 'Mode terang';
+        var b1 = document.getElementById('btn-theme-toggle');
+        if (b1) b1.textContent = label;
+        var b2 = document.getElementById('btn-theme-mobile');
+        if (b2) b2.textContent = eff === 'light' ? 'OLED' : 'Terang';
+      }
+
+      function computeMetrics() {
+        var logs = state.logs.filter(function (l) { return state.scope === 'all' || l.channel === state.scope; });
+        var ipSum = state.ips.reduce(function (s, i) { return s + (i.totalRequests || 0); }, 0);
+        var totalReq = state.scope === 'all' ? Math.max(logs.length, ipSum) : logs.length;
+        var ipSet = {};
+        logs.forEach(function (l) { ipSet[l.ip] = 1; });
+        if (state.scope === 'all') state.ips.forEach(function (i) { ipSet[i.ip] = 1; });
+        var uniqueIps = Object.keys(ipSet).length;
+        var errCount = logs.filter(function (l) { return l.status >= 400; }).length;
+        var errRate = logs.length > 0 ? errCount / logs.length : 0;
+        var avgLat = logs.length > 0 ? Math.round(logs.reduce(function (s, l) { return s + (l.latencyMs || 0); }, 0) / logs.length) : 0;
+        var hasData = logs.length > 0 || (state.scope === 'all' && state.ips.length > 0);
+        var score = hasData ? Math.round(Math.max(0, Math.min(100, 100 - errRate * 80 - Math.max(0, avgLat - 200) / 40))) : 0;
+        var blocked = state.ips.filter(function (i) { return i.status === 'diblokir'; }).length;
+
+        var monthly = [0,0,0,0,0,0,0,0,0,0,0,0];
+        var heat = [[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0]];
+        logs.forEach(function (l) {
+          var d = new Date(l.timestamp);
+          if (!isNaN(d.getTime())) {
+            monthly[d.getMonth()]++;
+            var di = (d.getDay() + 6) % 7;
+            var h = d.getHours();
+            var pi = h < 8 ? 0 : h < 12 ? 1 : h < 16 ? 2 : 3;
+            heat[pi][di]++;
+          }
+        });
+        var web = state.logs.filter(function (l) { return l.channel === 'web'; }).length;
+        var api = state.logs.filter(function (l) { return l.channel === 'api'; }).length;
+        var bot = state.ips.filter(function (i) { return i.kind !== 'Pengguna'; }).reduce(function (s, i) { return s + (i.totalRequests || 0); }, 0);
+        var parts = [
+          { label: 'Web', value: web, color: 'var(--accent)' },
+          { label: 'API', value: api, color: 'var(--text)' },
+          { label: 'Bot & Crawler', value: bot, color: '#52525b' }
+        ];
+        return {
+          totalReq: totalReq, logCount: logs.length, uniqueIps: uniqueIps, errRate: errRate,
+          avgLat: avgLat, hasData: hasData, score: score, blocked: blocked,
+          monthly: monthly, heat: heat, parts: parts,
+          splitTotal: parts.reduce(function (s, p) { return s + p.value; }, 0)
+        };
+      }
+
+      function renderOverview() {
+        var m = computeMetrics();
+        var maxM = Math.max(4, Math.max.apply(null, m.monthly));
+        var maxH = Math.max(0, Math.max.apply(null, m.heat.reduce(function (a, b) { return a.concat(b); }, [])));
+        var arcLen = Math.PI * 90;
+        var angle = Math.PI - (m.score / 100) * Math.PI;
+        var kx = 120 + 90 * Math.cos(angle), ky = 125 - 90 * Math.sin(angle);
+        var r = 60, circ = 2 * Math.PI * r, acc = 0;
+
+        var donutSegs = m.splitTotal > 0 ? m.parts.map(function (p) {
+          var sh = p.value / m.splitTotal;
+          if (sh <= 0) return '';
+          var len = Math.max(0.01, sh - 0.015) * circ;
+          var off = -(acc + 0.0075) * circ;
+          acc += sh;
+          return '<circle cx="80" cy="80" r="60" fill="none" stroke="' + p.color + '" stroke-width="20" stroke-dasharray="' + len + ' ' + circ + '" stroke-dashoffset="' + off + '"/>';
+        }).join('') : '';
+
+        var scopedLogs = state.logs.filter(function (l) { return state.scope === 'all' || l.channel === state.scope; }).slice(0, 6);
+        var topIps = state.ips.slice().sort(function (a, b) { return (b.totalRequests || 0) - (a.totalRequests || 0); }).slice(0, 5);
+
+        return '' +
+          '<div class="toolbar no-print">' +
+            '<div class="seg" role="tablist">' +
+              ['all','web','api'].map(function (s) {
+                return '<button type="button" class="seg-btn" role="tab" data-scope="' + s + '" aria-selected="' + (state.scope === s) + '">' + (s === 'all' ? 'Semua' : s.toUpperCase()) + '</button>';
+              }).join('') +
+            '</div>' +
+            '<div class="actions">' +
+              '<button type="button" class="btn-sec" data-act="open-import">Impor CSV / JSON</button>' +
+              '<button type="button" class="btn-sec" data-act="export-summary-csv">CSV</button>' +
+              '<button type="button" class="btn" data-act="export-pdf">Ekspor PDF</button>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="grid-12">' +
+            '<div class="col-12 kpi-grid">' +
+              '<div class="card"><div class="muted" style="font-size:13px;font-weight:600">Total request</div><div class="kpi-val tabnum" style="margin-top:8px">' + fmtNum(m.totalReq) + '</div><div class="muted" style="font-size:12px;margin-top:4px">' + m.logCount + ' log tercatat</div><button type="button" class="kpi-foot no-print" data-nav="logs">Lihat log <span>&rarr;</span></button></div>' +
+              '<div class="card"><div class="muted" style="font-size:13px;font-weight:600">Latensi rata-rata</div><div class="kpi-val tabnum" style="margin-top:8px">' + m.avgLat + ' ms</div><div class="muted" style="font-size:12px;margin-top:4px">' + (m.logCount ? 'dari semua log' : 'belum ada data') + '</div><button type="button" class="kpi-foot no-print" data-nav="logs">Rincian latensi <span>&rarr;</span></button></div>' +
+              '<div class="card"><div class="muted" style="font-size:13px;font-weight:600">IP unik</div><div class="kpi-val tabnum" style="margin-top:8px">' + fmtNum(m.uniqueIps) + '</div><div class="muted" style="font-size:12px;margin-top:4px">' + m.blocked + ' diblokir</div><button type="button" class="kpi-foot no-print" data-nav="ips">Daftar IP <span>&rarr;</span></button></div>' +
+              '<div class="card"><div class="muted" style="font-size:13px;font-weight:600">Rasio error</div><div class="kpi-val tabnum" style="margin-top:8px">' + fmtPct(m.errRate) + '</div><div class="muted" style="font-size:12px;margin-top:4px">4xx / 5xx</div><button type="button" class="kpi-foot no-print" data-nav="logs">Cek log error <span>&rarr;</span></button></div>' +
+            '</div>' +
+
+            '<div class="col-12 lg-4 card">' +
+              '<div style="display:flex;justify-content:space-between;margin-bottom:10px"><h2>Performa trafik</h2><span class="muted" style="font-size:12.5px">Skor 0–100</span></div>' +
+              '<div style="position:relative;max-width:250px;margin:8px auto">' +
+                '<svg viewBox="0 0 240 136" style="width:100%;display:block">' +
+                  '<defs><linearGradient id="gg" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="var(--text)"/><stop offset="1" stop-color="var(--accent)"/></linearGradient></defs>' +
+                  '<path d="M30 125 A90 90 0 0 1 210 125" fill="none" stroke="var(--line)" stroke-width="16" stroke-linecap="round"/>' +
+                  (m.hasData ? '<path d="M30 125 A90 90 0 0 1 210 125" fill="none" stroke="url(#gg)" stroke-width="16" stroke-linecap="round" stroke-dasharray="' + arcLen + '" stroke-dashoffset="' + (arcLen * (1 - m.score / 100)) + '"/><circle cx="' + kx + '" cy="' + ky + '" r="9" fill="var(--bg)" stroke="var(--accent)" stroke-width="2.5"/><circle cx="' + kx + '" cy="' + ky + '" r="3.5" fill="var(--accent)"/>' : '') +
+                '</svg>' +
+                '<div style="position:absolute;inset:auto 0 0 0;text-align:center"><div class="tabnum" style="font-size:34px;font-weight:700;line-height:1">' + (m.hasData ? m.score : '—') + '</div><div class="muted" style="font-size:12px;margin-top:4px">' + (m.hasData ? 'dari 100 poin' : 'belum ada data') + '</div></div>' +
+              '</div>' +
+              '<div style="border-top:1px solid var(--line);padding-top:14px;margin-top:14px">' +
+                '<div style="font-weight:600">' + (m.hasData ? 'Status dihitung dari data asli' : 'Belum ada data trafik') + '</div>' +
+                '<div class="muted" style="font-size:13px;margin-top:4px">' + (m.hasData ? (m.blocked + ' IP diblokir · rata-rata latensi ' + m.avgLat + ' ms.') : 'Impor CSV/JSON atau tambah log dan IP secara manual.') + '</div>' +
+              '</div>' +
+            '</div>' +
+
+            '<div class="col-12 lg-8 card">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><div><h2>Volume trafik</h2><div class="muted" style="font-size:12.5px">' + fmtNum(m.monthly.reduce(function (a, b) { return a + b; }, 0)) + ' request sepanjang ' + YEAR + '</div></div><span class="mono muted" style="font-size:12px;border:1px solid var(--line);padding:3px 9px;border-radius:6px">' + YEAR + '</span></div>' +
+              '<div class="readout"><span style="font-weight:600">' + MONTHS[state.selectedMonth] + ' ' + YEAR + '</span><span class="tabnum accent" style="font-weight:600">' + fmtNum(m.monthly[state.selectedMonth]) + ' req</span></div>' +
+              '<div class="bar-plot">' +
+                '<div class="bar-grid">' + [1,0.75,0.5,0.25,0].map(function (f) { return '<div class="bar-grid-row"><span class="bar-grid-lbl tabnum">' + Math.round(maxM * f) + '</span><span class="bar-grid-line"></span></div>'; }).join('') + '</div>' +
+                '<div class="bars">' + MONTHS.map(function (mo, i) {
+                  var v = m.monthly[i]; var pct = maxM > 0 ? (1 - v / maxM) * 100 : 100;
+                  return '<button type="button" class="bar-btn ' + (i === state.selectedMonth ? 'active' : '') + '" data-month="' + i + '" aria-label="' + mo + '"><span class="bar-track"><span class="bar-fill" style="transform:translateY(' + (v > 0 ? pct : 100) + '%)"></span>' + (v === 0 ? '<span class="bar-floor"></span>' : '') + '</span></button>';
+                }).join('') + '</div>' +
+              '</div>' +
+              '<div class="bar-labels">' + MONTHS.map(function (mo, i) { return '<span class="' + (i === state.selectedMonth ? 'active' : '') + '">' + mo + '</span>'; }).join('') + '</div>' +
+            '</div>' +
+
+            '<div class="col-12 lg-7 card">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><div><h2>Trafik per waktu</h2><div class="muted" style="font-size:12.5px">' + (maxH > 0 ? 'Distribusi log berdasarkan hari & jam' : 'Belum ada data distribusi waktu') + '</div></div><div style="display:flex;gap:4px;align-items:center;font-size:11px" class="muted"><span>0</span>' + [0,1,2,3,4].map(function (l) { return '<span style="width:12px;height:12px;border-radius:3px;border:1px solid var(--line);background:var(--heat-' + l + ')"></span>'; }).join('') + '<span>' + maxH + '</span></div></div>' +
+              '<div class="heat"><span></span>' + DAYS.map(function (d) { return '<span class="muted" style="text-align:center;font-size:11.5px">' + d + '</span>'; }).join('') +
+                m.heat.map(function (row, ri) {
+                  return '<span class="muted tabnum" style="font-size:11.5px">' + DAYPARTS[ri] + '</span>' + row.map(function (v, ci) {
+                    var lvl = (v <= 0 || maxH <= 0) ? 0 : Math.max(1, Math.ceil((v / maxH) * 4));
+                    return '<button type="button" class="heat-cell" title="' + DAYS[ci] + ' ' + DAYPARTS[ri] + ': ' + v + ' req" style="background:var(--heat-' + lvl + ')"></button>';
+                  }).join('');
+                }).join('') +
+              '</div>' +
+            '</div>' +
+
+            '<div class="col-12 lg-5 card">' +
+              '<h2 style="margin-bottom:12px">Sumber trafik</h2>' +
+              '<div class="donut-wrap">' +
+                '<div><div class="tabnum" style="font-size:26px;font-weight:700">' + fmtNum(m.splitTotal) + '</div><div class="muted" style="font-size:12.5px;margin-bottom:14px">' + (m.splitTotal > 0 ? 'total distribusi' : 'belum ada data') + '</div>' +
+                m.parts.map(function (p) {
+                  return '<div style="display:flex;align-items:center;gap:8px;padding:6px 0;font-size:13px"><span style="width:10px;height:10px;border-radius:2px;background:' + p.color + '"></span><span style="flex:1">' + esc(p.label) + '</span><span class="tabnum" style="font-weight:600">' + fmtNum(p.value) + '</span></div>';
+                }).join('') + '</div>' +
+                '<div style="position:relative;width:152px;height:152px;margin:0 auto">' +
+                  '<svg viewBox="0 0 160 160" style="width:100%;height:100%;transform:rotate(-90deg)"><circle cx="80" cy="80" r="60" fill="none" stroke="var(--line)" stroke-width="20"/>' + donutSegs + '</svg>' +
+                  '<div style="position:absolute;inset:0;display:grid;place-items:center;text-align:center"><div><div class="tabnum" style="font-size:24px;font-weight:700">' + (m.splitTotal > 0 ? Math.round((m.parts[0].value / m.splitTotal) * 100) + '%' : '0%') + '</div><div class="muted" style="font-size:11px">' + (m.splitTotal > 0 ? esc(m.parts[0].label) : 'Kosong') + '</div></div></div>' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+
+            '<div class="col-12 card-flush">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid var(--line)"><div><h2>Log trafik terbaru</h2><div class="muted" style="font-size:12.5px">' + (scopedLogs.length ? 'Menampilkan ' + scopedLogs.length + ' log terbaru' : 'Belum ada log yang tercatat') + '</div></div><button type="button" class="link-btn no-print" data-nav="logs">Semua log (' + state.logs.length + ') &rarr;</button></div>' +
+              (scopedLogs.length ? '<div class="table-wrap"><table><thead><tr><th>Waktu</th><th>Metode</th><th>Path</th><th>Alamat IP</th><th class="right">Status</th><th class="right">Latensi</th><th class="right">Ukuran</th></tr></thead><tbody>' +
+                scopedLogs.map(function (l) {
+                  return '<tr><td class="mono muted">' + fmtClock(l.timestamp) + '</td><td class="mono" style="font-weight:600">' + esc(l.method) + '</td><td class="mono">' + esc(l.path) + '</td><td class="mono muted">' + esc(l.ip) + '</td><td class="right">' + statusHtml(l.status) + '</td><td class="mono right">' + l.latencyMs + ' ms</td><td class="mono right muted">' + fmtBytes(l.bytes) + '</td></tr>';
+                }).join('') + '</tbody></table></div>'
+                : '<div class="empty"><div style="font-weight:600">Belum ada log trafik</div><div class="muted" style="font-size:13px">Impor CSV/JSON atau tambah log manual.</div></div>') +
+            '</div>' +
+
+            '<div class="col-12 card-flush">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid var(--line)"><div><h2>Alamat IP teratas</h2><div class="muted" style="font-size:12.5px">' + (topIps.length ? 'Kelola status blokir langsung' : 'Daftar IP masih kosong') + '</div></div><button type="button" class="link-btn no-print" data-nav="ips">Semua IP (' + state.ips.length + ') &rarr;</button></div>' +
+              (topIps.length ? '<div class="table-wrap"><table><thead><tr><th>Alamat IP</th><th>Lokasi / ISP</th><th class="right">Request</th><th class="right">Error</th><th>Status</th><th class="right no-print">Blokir</th></tr></thead><tbody>' +
+                topIps.map(function (i) {
+                  return '<tr><td class="mono accent" style="font-weight:600">' + esc(i.ip) + '</td><td>' + esc(i.city) + ', ' + esc(i.country) + '<div class="muted" style="font-size:12px">' + esc(i.isp) + '</div></td><td class="tabnum right" style="font-weight:600">' + fmtNum(i.totalRequests) + '</td><td class="tabnum right">' + fmtPct(i.errorRate) + '</td><td>' + ipStatusHtml(i.status) + '</td><td class="right no-print"><input type="checkbox" class="switch" data-block-ip="' + esc(i.ip) + '" ' + (i.status === 'diblokir' ? 'checked' : '') + ' /></td></tr>';
+                }).join('') + '</tbody></table></div>'
+                : '<div class="empty"><div style="font-weight:600">Daftar IP masih kosong</div><div class="muted" style="font-size:13px">Tambahkan IP dari menu Daftar IP.</div></div>') +
+            '</div>' +
+          '</div>';
+      }
+
+      function renderLogs() {
+        var f = state.logFilter;
+        var q = f.query.toLowerCase();
+        var rows = state.logs.filter(function (l) {
+          if (f.bucket !== 'all' && bucketOf(l.status) !== f.bucket) return false;
+          if (f.channel !== 'all' && l.channel !== f.channel) return false;
+          if (q && (l.path + ' ' + l.ip + ' ' + l.method + ' ' + l.city + ' ' + l.status).toLowerCase().indexOf(q) < 0) return false;
+          return true;
+        });
+        return '' +
+          '<div class="toolbar no-print">' +
+            '<div class="seg" role="tablist">' +
+              ['all','2xx','3xx','4xx','5xx'].map(function (b) {
+                return '<button type="button" class="seg-btn" data-log-bucket="' + b + '" aria-selected="' + (f.bucket === b) + '">' + (b === 'all' ? 'Semua' : b) + '</button>';
+              }).join('') +
+            '</div>' +
+            '<div class="actions">' +
+              '<input class="input" id="log-search" style="width:220px" placeholder="Cari path, IP, status..." value="' + esc(f.query) + '" />' +
+              '<button type="button" class="btn-sec" data-act="open-import">Impor</button>' +
+              '<button type="button" class="btn-sec" data-act="export-logs-csv">CSV</button>' +
+              '<button type="button" class="btn-sec" data-act="export-pdf">PDF</button>' +
+              '<button type="button" class="btn" data-act="open-add-log">+ Tambah Log</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="card-flush">' +
+            (rows.length ? '<div class="table-wrap"><table><thead><tr><th>Waktu</th><th>Metode</th><th>Path</th><th>Alamat IP</th><th>Jalur</th><th class="right">Status</th><th class="right">Latensi</th><th class="right">Ukuran</th></tr></thead><tbody>' +
+              rows.map(function (l) {
+                return '<tr><td class="mono muted">' + fmtClock(l.timestamp) + '</td><td class="mono" style="font-weight:600">' + esc(l.method) + '</td><td class="mono">' + esc(l.path) + '</td><td class="mono">' + esc(l.ip) + '</td><td class="muted">' + (l.channel === 'api' ? 'API' : 'Web') + '</td><td class="right">' + statusHtml(l.status) + '</td><td class="mono right">' + l.latencyMs + ' ms</td><td class="mono right muted">' + fmtBytes(l.bytes) + '</td></tr>';
+              }).join('') + '</tbody></table></div>'
+              : '<div class="empty"><div style="font-weight:600">' + (state.logs.length ? 'Tidak ada log yang cocok' : 'Belum ada log trafik') + '</div><div class="muted" style="font-size:13px">Impor CSV/JSON atau klik Tambah Log.</div></div>') +
+          '</div>';
+      }
+
+      function renderIps() {
+        var f = state.ipFilter;
+        var q = f.query.toLowerCase();
+        var rows = state.ips.filter(function (i) {
+          if (f.status !== 'all' && i.status !== f.status) return false;
+          if (q && (i.ip + ' ' + i.city + ' ' + i.isp + ' ' + i.kind).toLowerCase().indexOf(q) < 0) return false;
+          return true;
+        });
+        return '' +
+          '<div class="toolbar no-print">' +
+            '<div class="seg" role="tablist">' +
+              [['all','Semua'],['aktif','Aktif'],['mencurigakan','Mencurigakan'],['diblokir','Diblokir']].map(function (pair) {
+                return '<button type="button" class="seg-btn" data-ip-status="' + pair[0] + '" aria-selected="' + (f.status === pair[0]) + '">' + pair[1] + '</button>';
+              }).join('') +
+            '</div>' +
+            '<div class="actions">' +
+              '<input class="input" id="ip-search" style="width:220px" placeholder="Cari IP, kota, ISP..." value="' + esc(f.query) + '" />' +
+              '<button type="button" class="btn-sec" data-act="open-import">Impor</button>' +
+              '<button type="button" class="btn-sec" data-act="export-ips-csv">CSV</button>' +
+              '<button type="button" class="btn-sec" data-act="export-pdf">PDF</button>' +
+              '<button type="button" class="btn" data-act="open-add-ip">+ Tambah IP</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="card-flush">' +
+            (rows.length ? '<div class="table-wrap"><table><thead><tr><th>Alamat IP</th><th>Lokasi / ISP</th><th>Tipe</th><th class="right">Request</th><th class="right">Error</th><th>Status</th><th class="right no-print">Blokir</th><th class="right no-print">Aksi</th></tr></thead><tbody>' +
+              rows.map(function (i) {
+                return '<tr><td class="mono accent" style="font-weight:600">' + esc(i.ip) + '</td><td>' + esc(i.city) + ', ' + esc(i.country) + '<div class="muted" style="font-size:12px">' + esc(i.isp) + '</div></td><td class="muted">' + esc(i.kind) + '</td><td class="tabnum right" style="font-weight:600">' + fmtNum(i.totalRequests) + '</td><td class="tabnum right">' + fmtPct(i.errorRate) + '</td><td>' + ipStatusHtml(i.status) + '</td><td class="right no-print"><input type="checkbox" class="switch" data-block-ip="' + esc(i.ip) + '" ' + (i.status === 'diblokir' ? 'checked' : '') + ' /></td><td class="right no-print"><button type="button" class="link-btn" style="color:var(--muted)" data-del-ip="' + esc(i.ip) + '">Hapus</button></td></tr>';
+              }).join('') + '</tbody></table></div>'
+              : '<div class="empty"><div style="font-weight:600">' + (state.ips.length ? 'Tidak ada IP yang cocok' : 'Daftar IP masih kosong') + '</div><div class="muted" style="font-size:13px">Tambahkan aturan IP baru atau impor CSV/JSON.</div></div>') +
+          '</div>';
+      }
+
+      function renderSettings() {
+        var s = state.settings;
+        return '<div style="max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:20px">' +
+          '<section><h2 style="margin:0 0 8px 16px">Profil monitor</h2><div class="group-list">' +
+            '<label class="row"><span>Nama dasbor</span><input id="set-name" value="' + esc(s.siteName) + '" /></label>' +
+            '<label class="row"><span>Domain target</span><input id="set-domain" class="mono" placeholder="domainkamu.id" value="' + esc(s.domain) + '" /></label>' +
+            '<label class="row"><span>Zona waktu</span><select id="set-tz">' +
+              ['Asia/Jakarta','Asia/Makassar','Asia/Jayapura','Asia/Singapore','UTC'].map(function (tz) {
+                return '<option value="' + tz + '" ' + (s.timezone === tz ? 'selected' : '') + '>' + tz + '</option>';
+              }).join('') + '</select></label>' +
+          '</div></section>' +
+          '<section><h2 style="margin:0 0 8px 16px">Tampilan</h2><div class="card">' +
+            '<div class="seg full">' +
+              [['dark','OLED'],['light','Terang'],['system','Otomatis']].map(function (p) {
+                return '<button type="button" class="seg-btn" data-theme-set="' + p[0] + '" aria-selected="' + (s.theme === p[0]) + '">' + p[1] + '</button>';
+              }).join('') +
+            '</div>' +
+          '</div></section>' +
+          '<div style="display:flex;flex-direction:column;gap:8px">' +
+            '<button type="button" class="btn btn-lg" id="btn-save-settings">Simpan</button>' +
+            '<button type="button" class="btn-plain" id="btn-reset-all">Kosongkan semua data</button>' +
+          '</div>' +
+        '</div>';
+      }
+
+      function openSheet(title, bodyHtml, footHtml) {
+        var root = document.getElementById('sheet-root');
+        root.innerHTML = '<div class="sheet-backdrop no-print" id="sheet-bg"><div class="sheet" role="dialog" aria-modal="true"><div class="sheet-head"><h2>' + esc(title) + '</h2><button type="button" class="btn-sec" id="sheet-close">Tutup</button></div><div class="sheet-body">' + bodyHtml + '</div><div class="sheet-foot">' + footHtml + '</div></div></div>';
+        document.getElementById('sheet-close').onclick = closeSheet;
+        document.getElementById('sheet-bg').onclick = function (e) { if (e.target.id === 'sheet-bg') closeSheet(); };
+      }
+      function closeSheet() { document.getElementById('sheet-root').innerHTML = ''; }
+
+      function openImportSheet() {
+        openSheet('Impor CSV / JSON',
+          '<p class="muted" style="font-size:13.5px">Pilih file .csv/.json atau tempel langsung isi data log / IP di bawah.</p>' +
+          '<input type="file" id="imp-file" accept=".csv,.json,.txt" class="input" style="padding-top:7px" />' +
+          '<textarea id="imp-text" class="input mono" rows="10" placeholder="timestamp,method,path,ip,city,country,channel,status,latencyMs,bytes&#10;2026-12-27T10:30:00+07:00,GET,/api/v1/status,203.0.113.10,Jakarta,ID,api,200,45,1024"></textarea>' +
+          '<div id="imp-err" style="font-weight:600;font-size:13px"></div>',
+          '<button type="button" class="btn-sec" id="imp-cancel">Batal</button><button type="button" class="btn" id="imp-ok">Impor</button>'
+        );
+        document.getElementById('imp-cancel').onclick = closeSheet;
+        document.getElementById('imp-file').onchange = function (e) {
+          var f = e.target.files[0]; if (!f) return;
+          var r = new FileReader();
+          r.onload = function () { document.getElementById('imp-text').value = String(r.result || ''); };
+          r.readAsText(f);
+        };
+        document.getElementById('imp-ok').onclick = function () {
+          var res = parseImport(document.getElementById('imp-text').value);
+          if (res.error) { document.getElementById('imp-err').textContent = res.error; return; }
+          if (res.logs.length) state.logs = res.logs.concat(state.logs);
+          if (res.ips.length) {
+            var map = {};
+            state.ips.forEach(function (x) { map[x.ip] = x; });
+            res.ips.forEach(function (x) { map[x.ip] = x; });
+            state.ips = Object.keys(map).map(function (k) { return map[k]; });
+          }
+          saveState(); closeSheet(); render();
+          showToast('Diimpor: ' + res.logs.length + ' log, ' + res.ips.length + ' IP');
+        };
+      }
+
+      function openAddLogSheet() {
+        openSheet('Tambah log trafik',
+          '<div class="group-list">' +
+            '<label class="row"><span>Metode</span><select id="al-method"><option>GET</option><option>POST</option><option>PUT</option><option>DELETE</option></select></label>' +
+            '<label class="row"><span>Path</span><input id="al-path" class="mono" value="/" /></label>' +
+            '<label class="row"><span>IP</span><input id="al-ip" class="mono" placeholder="203.0.113.10" /></label>' +
+            '<label class="row"><span>Jalur</span><select id="al-ch"><option value="web">Web</option><option value="api">API</option></select></label>' +
+            '<label class="row"><span>Status</span><input id="al-status" type="number" class="mono" value="200" /></label>' +
+            '<label class="row"><span>Latensi (ms)</span><input id="al-lat" type="number" class="mono" value="0" /></label>' +
+            '<label class="row"><span>Ukuran (B)</span><input id="al-bytes" type="number" class="mono" value="0" /></label>' +
+          '</div><div id="al-err" style="font-weight:600;font-size:13px"></div>',
+          '<button type="button" class="btn-sec" id="al-cancel">Batal</button><button type="button" class="btn" id="al-ok">Simpan</button>'
+        );
+        document.getElementById('al-cancel').onclick = closeSheet;
+        document.getElementById('al-ok').onclick = function () {
+          var ip = document.getElementById('al-ip').value.trim();
+          if (!isValidIpv4(ip)) { document.getElementById('al-err').textContent = 'Masukkan IPv4 yang valid.'; return; }
+          state.logs.unshift({
+            id: 'LOG-' + Date.now().toString().slice(-5),
+            timestamp: new Date().toISOString(),
+            method: document.getElementById('al-method').value,
+            path: document.getElementById('al-path').value.trim() || '/',
+            ip: ip, city: '-', country: 'ID',
+            channel: document.getElementById('al-ch').value,
+            status: Number(document.getElementById('al-status').value) || 200,
+            latencyMs: Math.max(0, Number(document.getElementById('al-lat').value) || 0),
+            bytes: Math.max(0, Number(document.getElementById('al-bytes').value) || 0)
+          });
+          saveState(); closeSheet(); render(); showToast('Log ditambahkan');
+        };
+      }
+
+      function openAddIpSheet() {
+        openSheet('Tambah aturan IP',
+          '<div class="group-list">' +
+            '<label class="row"><span>Alamat IP</span><input id="ai-ip" class="mono" placeholder="203.0.113.45" /></label>' +
+            '<label class="row"><span>Kota</span><input id="ai-city" value="Jakarta" /></label>' +
+            '<label class="row"><span>ISP</span><input id="ai-isp" value="Aturan Manual" /></label>' +
+            '<label class="row"><span>Tipe</span><select id="ai-kind"><option>Pengguna</option><option>Crawler</option><option selected>Bot</option></select></label>' +
+            '<label class="row"><span>Status</span><select id="ai-st"><option value="diblokir">Diblokir</option><option value="mencurigakan">Mencurigakan</option><option value="aktif">Aktif</option></select></label>' +
+          '</div><div id="ai-err" style="font-weight:600;font-size:13px"></div>',
+          '<button type="button" class="btn-sec" id="ai-cancel">Batal</button><button type="button" class="btn" id="ai-ok">Simpan</button>'
+        );
+        document.getElementById('ai-cancel').onclick = closeSheet;
+        document.getElementById('ai-ok').onclick = function () {
+          var ip = document.getElementById('ai-ip').value.trim();
+          if (!isValidIpv4(ip)) { document.getElementById('ai-err').textContent = 'Masukkan IPv4 yang valid.'; return; }
+          if (state.ips.some(function (x) { return x.ip === ip; })) { document.getElementById('ai-err').textContent = 'IP sudah ada di daftar.'; return; }
+          state.ips.unshift({
+            ip: ip,
+            city: document.getElementById('ai-city').value.trim() || '-',
+            country: 'ID',
+            isp: document.getElementById('ai-isp').value.trim() || '-',
+            kind: document.getElementById('ai-kind').value,
+            totalRequests: 0, errorRate: 0,
+            status: document.getElementById('ai-st').value
+          });
+          saveState(); closeSheet(); render(); showToast('Aturan IP ' + ip + ' disimpan');
+        };
+      }
+
+      function render() {
+        applyTheme();
+        var titles = { overview: 'Ringkasan', logs: 'Log Trafik', ips: 'Daftar IP', settings: 'Pengaturan' };
+        document.getElementById('brand-name').textContent = state.settings.siteName;
+        document.getElementById('brand-domain').textContent = state.settings.domain || 'Belum ada domain';
+        document.getElementById('page-title').textContent = titles[state.view];
+        document.getElementById('page-sub').textContent = state.view === 'overview' ? (state.logs.length + ' log · ' + state.ips.length + ' IP') : '';
+        document.getElementById('page-header').className = 'page-head no-print' + (state.view === 'settings' ? ' centered' : '');
+        var blocked = state.ips.filter(function (i) { return i.status === 'diblokir'; }).length;
+        document.getElementById('nav-blocked-badge').textContent = blocked > 0 ? blocked : '';
+        document.getElementById('print-header').innerHTML =
+          '<div style="display:flex;justify-content:space-between;align-items:baseline"><strong style="font-size:20px">' + esc(state.settings.siteName) + ' — ' + titles[state.view] + '</strong><span style="font-size:12px;color:#52525b">' + esc(new Date().toLocaleString('id-ID')) + '</span></div>';
+
+        document.querySelectorAll('[data-nav]').forEach(function (el) {
+          if (el.classList.contains('nav-btn') || el.classList.contains('tab-btn')) {
+            if (el.getAttribute('data-nav') === state.view) el.setAttribute('aria-current', 'page');
+            else el.removeAttribute('aria-current');
+          }
+        });
+
+        var html = state.view === 'overview' ? renderOverview()
+          : state.view === 'logs' ? renderLogs()
+          : state.view === 'ips' ? renderIps()
+          : renderSettings();
+        document.getElementById('app').innerHTML = html;
+
+        // Bind events
+        var ls = document.getElementById('log-search');
+        if (ls) ls.oninput = function (e) { state.logFilter.query = e.target.value; render(); var n = document.getElementById('log-search'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } };
+        var is = document.getElementById('ip-search');
+        if (is) is.oninput = function (e) { state.ipFilter.query = e.target.value; render(); var m = document.getElementById('ip-search'); if (m) { m.focus(); m.setSelectionRange(m.value.length, m.value.length); } };
+        var sv = document.getElementById('btn-save-settings');
+        if (sv) sv.onclick = function () {
+          state.settings.siteName = document.getElementById('set-name').value.trim() || 'Pantau Trafik';
+          state.settings.domain = document.getElementById('set-domain').value.trim();
+          state.settings.timezone = document.getElementById('set-tz').value;
+          saveState(); render(); showToast('Pengaturan tersimpan');
+        };
+        var rs = document.getElementById('btn-reset-all');
+        if (rs) rs.onclick = function () {
+          state.logs = []; state.ips = [];
+          saveState(); render(); showToast('Semua data dikosongkan');
+        };
+      }
+
+      document.body.addEventListener('click', function (e) {
+        var el = e.target.closest('button, a');
+        if (!el) return;
+        var nav = el.getAttribute('data-nav');
+        if (nav) { state.view = nav; window.scrollTo(0, 0); render(); return; }
+        var sc = el.getAttribute('data-scope');
+        if (sc) { state.scope = sc; render(); return; }
+        var mo = el.getAttribute('data-month');
+        if (mo != null) { state.selectedMonth = Number(mo); render(); return; }
+        var lb = el.getAttribute('data-log-bucket');
+        if (lb) { state.logFilter.bucket = lb; render(); return; }
+        var ipSt = el.getAttribute('data-ip-status');
+        if (ipSt) { state.ipFilter.status = ipSt; render(); return; }
+        var th = el.getAttribute('data-theme-set');
+        if (th) { state.settings.theme = th; saveState(); render(); return; }
+        var delIp = el.getAttribute('data-del-ip');
+        if (delIp) { state.ips = state.ips.filter(function (i) { return i.ip !== delIp; }); saveState(); render(); showToast('IP ' + delIp + ' dihapus'); return; }
+        var act = el.getAttribute('data-act');
+        if (act === 'open-import') openImportSheet();
+        if (act === 'open-add-log') openAddLogSheet();
+        if (act === 'open-add-ip') openAddIpSheet();
+        if (act === 'export-pdf') exportPdf();
+        if (act === 'export-summary-csv') {
+          var m = computeMetrics();
+          downloadCsv('ringkasan-trafik.csv', ['Metrik','Nilai'], [['Total Request',m.totalReq],['IP Unik',m.uniqueIps],['Rasio Error',fmtPct(m.errRate)],['Latensi Rata-rata (ms)',m.avgLat]]);
+        }
+        if (act === 'export-logs-csv') downloadCsv('log-trafik.csv', ['Waktu','Metode','Path','IP','Jalur','Status','Latensi (ms)','Ukuran (B)'], state.logs.map(function (l) { return [fmtClock(l.timestamp),l.method,l.path,l.ip,l.channel,l.status,l.latencyMs,l.bytes]; }));
+        if (act === 'export-ips-csv') downloadCsv('daftar-ip.csv', ['IP','Kota','ISP','Tipe','Request','Error','Status'], state.ips.map(function (i) { return [i.ip,i.city,i.isp,i.kind,i.totalRequests,fmtPct(i.errorRate),i.status]; }));
+      });
+
+      document.body.addEventListener('change', function (e) {
+        var ip = e.target.getAttribute && e.target.getAttribute('data-block-ip');
+        if (ip) {
+          state.ips = state.ips.map(function (i) { return i.ip === ip ? Object.assign({}, i, { status: e.target.checked ? 'diblokir' : 'aktif' }) : i; });
+          saveState(); render(); showToast('IP ' + ip + (e.target.checked ? ' diblokir' : ' dibuka kembali'));
+        }
+      });
+
+      document.getElementById('btn-theme-toggle').onclick = function () {
+        state.settings.theme = state.settings.theme === 'light' ? 'dark' : 'light';
+        saveState(); render();
+      };
+      document.getElementById('btn-theme-mobile').onclick = function () {
+        state.settings.theme = state.settings.theme === 'light' ? 'dark' : 'light';
+        saveState(); render();
+      };
+
+      render();
+    })();
+  </script>
+</body>
+</html>

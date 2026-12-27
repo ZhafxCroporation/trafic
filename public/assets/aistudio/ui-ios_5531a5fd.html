@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>UI bergaya iOS</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* 1. Warna: ganti di sini sesuai warna aplikasimu */
+:root{
+  --accent:#0071e3; --bg:#f2f2f7; --surface:#fff; --text:#000;
+  --muted:#6c6c70; --line:#d1d1d6; --fill:#e5e5ea; --selected:#fff;
+  --danger:#d70015; color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --accent:#0a75e8; --bg:#000; --surface:#1c1c1e; --text:#fff;
+    --muted:#98989f; --line:#38383a; --fill:#2c2c2e; --selected:#636366;
+    --danger:#ff453a;
+  }
+}
+
+/* 2. Dasar */
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:400 16px/1.5 'Plus Jakarta Sans',system-ui,sans-serif;background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased}
+h1{font-size:34px;line-height:1.2;font-weight:700;letter-spacing:-.02em;margin-bottom:24px}
+h2{font-size:17px;font-weight:600;margin:0 0 8px 16px}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* 3. Layout: sidebar kiri di desktop, tab bar di HP */
+.app{display:grid;grid-template-columns:240px 1fr;min-height:100vh}
+nav{position:sticky;top:0;height:100vh;padding:24px 12px;border-right:1px solid var(--line)}
+nav a{display:block;padding:9px 12px;border-radius:10px;color:inherit;text-decoration:none;font-weight:500}
+nav a[aria-current]{background:var(--fill);font-weight:700}
+main{width:100%;max-width:640px;margin:0 auto;padding:40px 20px}
+
+/* 4. Komponen */
+.group{background:var(--surface);border-radius:14px;margin-bottom:28px;padding-left:16px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:50px;padding:8px 16px 8px 0}
+.row + .row{border-top:1px solid var(--line)}
+.row input:not([type=checkbox]),.row select{flex:1;min-width:0;border:0;background:transparent;text-align:right;color:var(--muted)}
+
+.switch{appearance:none;flex:none;position:relative;width:51px;height:31px;border-radius:31px;background:var(--fill);cursor:pointer;transition:background .2s}
+.switch::after{content:'';position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 5px #0003;transition:transform .2s}
+.switch:checked{background:#34c759}
+.switch:checked::after{transform:translateX(20px)}
+
+.seg{display:flex;background:var(--fill);border-radius:10px;padding:2px;margin-bottom:28px}
+.seg label{flex:1;position:relative;text-align:center;cursor:pointer}
+.seg input{position:absolute;opacity:0}
+.seg span{display:block;padding:6px;border-radius:8px;font-size:14px;font-weight:500}
+.seg input:checked + span{background:var(--selected);box-shadow:0 1px 4px #0002;font-weight:700}
+.seg input:focus-visible + span{outline:2px solid var(--accent)}
+
+.btn{width:100%;min-height:50px;border:0;border-radius:14px;background:var(--accent);color:#fff;font-weight:600;cursor:pointer;transition:opacity .15s,transform .15s}
+.btn:active{opacity:.7;transform:scale(.98)}
+.btn.plain{background:transparent;color:var(--danger);margin-top:8px}
+
+@media (max-width:720px){
+  .app{display:block}
+  nav{position:fixed;inset:auto 0 0 0;z-index:1;height:auto;display:flex;justify-content:space-around;padding:8px 8px calc(8px + env(safe-area-inset-bottom));border:0;border-top:1px solid var(--line);background:color-mix(in srgb,var(--surface) 80%,transparent);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+  nav a{font-size:13px}
+  main{padding:24px 16px 96px}
+}
+@media (prefers-reduced-motion:reduce){*,*::after{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <nav>
+    <a href="#">Beranda</a>
+    <a href="#">Data</a>
+    <a href="#" aria-current="page">Pengaturan</a>
+  </nav>
+  <main>
+    <h1>Pengaturan</h1>
+
+    <div class="seg" role="radiogroup" aria-label="Kategori">
+      <label><input type="radio" name="kategori" checked><span>Akun</span></label>
+      <label><input type="radio" name="kategori"><span>Tampilan</span></label>
+    </div>
+
+    <h2>Profil</h2>
+    <div class="group">
+      <label class="row">Nama<input placeholder="Nama kamu"></label>
+      <label class="row">Email<input type="email" placeholder="nama@email.com"></label>
+    </div>
+
+    <h2>Preferensi</h2>
+    <div class="group">
+      <label class="row">Notifikasi<input type="checkbox" class="switch" checked></label>
+      <label class="row">Bahasa<select><option>Indonesia</option><option>English</option></select></label>
+    </div>
+
+    <button class="btn" id="simpan">Simpan</button>
+    <button class="btn plain">Keluar</button>
+  </main>
+</div>
+<script>
+const tombol = document.getElementById('simpan');
+tombol.addEventListener('click', () => {
+  tombol.textContent = 'Tersimpan';
+  setTimeout(() => tombol.textContent = 'Simpan', 1500);
+});
+</script>
+</body>
+</html>

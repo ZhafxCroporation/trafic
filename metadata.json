@@ -1,0 +1,6 @@
+{
+  "name": "Pantau Trafik",
+  "description": "Dasbor pemantauan trafik jaringan dengan tabel log request, tabel daftar IP, dan antarmuka bergaya iOS.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
